@@ -195,6 +195,12 @@ function tonodes()
     return [Node(Vec{dim}(nodes[i:i + (dim - 1)])) for i in 1:3:length(nodes)]
 end
 
+# Map: Gmsh-NodeTag -> Grid-Index (passt zur Reihenfolge in `tonodes()`)
+function _tag_to_index_map()
+    nodeTags, _ = gmsh.model.mesh.getNodes()
+    return Dict(Int(nodeTags[i]) => i for i in eachindex(nodeTags))
+end
+
 function toelements(dim::Int)
     elementtypes, elementtags, nodetags = gmsh.model.mesh.getElements(dim, -1)
     if isempty(elementtypes)
@@ -247,6 +253,24 @@ function _add_to_facetsettuple!(facetsettuple::Set{FacetIndex}, boundaryfacet::T
         end
     end
     return facetsettuple
+end
+
+function tonodesets(tag2idx::Dict{Int,Int})
+    nodesets = Dict{String,Set{Int}}()
+    for (_, ptag) in gmsh.model.getPhysicalGroups(0)      # alle 0D-Physicals
+        name = gmsh.model.getPhysicalName(0, ptag)
+        isempty(name) && (name = string(ptag))
+        idxs = Set{Int}()
+        for ent in gmsh.model.getEntitiesForPhysicalGroup(0, ptag)  # Geometrie-Punkt-Entities
+            nodeTags, _ = gmsh.model.mesh.getNodes(0, ent)          # Knoten an diesem Punkt
+            for t in nodeTags
+                i = get(tag2idx, Int(t), 0)
+                i != 0 && push!(idxs, i)                            # auf Grid-Indizes abbilden
+            end
+        end
+        nodesets[name] = idxs
+    end
+    return nodesets
 end
 
 function tofacetsets(boundarydict::Dict{String,Vector}, elements::Vector{<:Ferrite.AbstractCell})
@@ -335,17 +359,19 @@ function togrid(; domain="")
         domaincellset = cellsets[domain]
         elements = elements[collect(domaincellset)]
     end
-
+    tag2idx  = _tag_to_index_map()          # New
+    nodesets = tonodesets(tag2idx)          # New
     boundarydict = toboundary(facedim)
     facetsets = tofacetsets(boundarydict, elements)
+
     # reset the save_all flag to the default value
     if !saveall_flag
         gmsh.option.setNumber("Mesh.SaveAll",0)
     end
     @static if isdefined(Ferrite, :FacetIndex)
-        return Grid(elements, nodes, facetsets=facetsets, cellsets=cellsets)
+        return Grid(elements, nodes, facetsets=facetsets, cellsets=cellsets, nodesets=nodesets)
     else # Compat for Ferrite before v1.0
-        return Grid(elements, nodes, facesets=facetsets, cellsets=cellsets)
+        return Grid(elements, nodes, facesets=facetsets, cellsets=cellsets, nodesets=nodesets)
     end
 end
 
