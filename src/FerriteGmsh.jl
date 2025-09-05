@@ -195,7 +195,7 @@ function tonodes()
     return [Node(Vec{dim}(nodes[i:i + (dim - 1)])) for i in 1:3:length(nodes)]
 end
 
-# Map: Gmsh-NodeTag -> Grid-Index (passt zur Reihenfolge in `tonodes()`)
+# Map: Gmsh-NodeTag -> Grid-Index 
 function _tag_to_index_map()
     nodeTags, _ = gmsh.model.mesh.getNodes()
     return Dict(Int(nodeTags[i]) => i for i in eachindex(nodeTags))
@@ -257,15 +257,15 @@ end
 
 function tonodesets(tag2idx::Dict{Int,Int})
     nodesets = Dict{String,Set{Int}}()
-    for (_, ptag) in gmsh.model.getPhysicalGroups(0)      # alle 0D-Physicals
+    for (_, ptag) in gmsh.model.getPhysicalGroups(0)      # all 0D-Physicals
         name = gmsh.model.getPhysicalName(0, ptag)
         isempty(name) && (name = string(ptag))
         idxs = Set{Int}()
-        for ent in gmsh.model.getEntitiesForPhysicalGroup(0, ptag)  # Geometrie-Punkt-Entities
-            nodeTags, _ = gmsh.model.mesh.getNodes(0, ent)          # Knoten an diesem Punkt
+        for ent in gmsh.model.getEntitiesForPhysicalGroup(0, ptag)  # Geometry point entities
+            nodeTags, _ = gmsh.model.mesh.getNodes(0, ent)          # Node at this point
             for t in nodeTags
                 i = get(tag2idx, Int(t), 0)
-                i != 0 && push!(idxs, i)                            # auf Grid-Indizes abbilden
+                i != 0 && push!(idxs, i)                            # map to grid indices
             end
         end
         nodesets[name] = idxs
